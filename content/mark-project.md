@@ -6,145 +6,130 @@ slug: "mark-project"
 
 ```python
 import os
+import re
 from pathlib import Path
 
 # ================= CONFIGURATION =================
 
-# Use the current working directory as project root
 PROJECT_ROOT = Path.cwd()
-
-# Output file in the project root
 OUTPUT_FILE = PROJECT_ROOT / "project_code.md"
 
-# File extensions to include
-CODE_EXTENSIONS = {
-    ".py", ".js", ".jsx", ".ts", ".tsx",
-    ".html", ".css", ".scss",
-    ".java", ".c", ".cpp", ".h", ".hpp",
-    ".cs", ".go", ".rs", ".php",
-    ".rb", ".swift", ".kt",
-    ".json", ".yaml", ".yml", ".xml",
-    ".sql", ".sh", ".bat",
-    ".md", ".txt", ".toml", ".ini"
-}
+# Leave these empty to include absolutely everything.
+# Example: IGNORED_DIRS = {".git", "node_modules"} if you want to skip them.
+IGNORED_DIRS = set()
+IGNORED_FILES = set()
 
-# Directories to ignore
-IGNORED_DIRS = {
-    ".git", ".idea", ".vscode",
-    "__pycache__", "node_modules",
-    "venv", ".venv", "env",
-    "dist", "build"
-}
-
-# Files to ignore
-IGNORED_FILES = {
-    ".DS_Store"
-}
+# None = no size limit
+MAX_FILE_SIZE = None
 
 # =================================================
 
+LANGUAGES = {
+    ".py": "python", ".js": "javascript", ".jsx": "jsx",
+    ".ts": "typescript", ".tsx": "tsx", ".html": "html",
+    ".css": "css", ".scss": "scss", ".json": "json",
+    ".yaml": "yaml", ".yml": "yaml", ".xml": "xml",
+    ".md": "markdown", ".sql": "sql", ".sh": "bash",
+    ".bat": "batch", ".java": "java", ".c": "c",
+    ".cpp": "cpp", ".h": "c", ".hpp": "cpp",
+    ".cs": "csharp", ".go": "go", ".rs": "rust",
+    ".php": "php", ".rb": "ruby", ".swift": "swift",
+    ".kt": "kotlin", ".toml": "toml", ".ini": "ini",
+}
+
 
 def get_language(extension):
-    """Map file extensions to Markdown code fence languages."""
-    languages = {
-        ".py": "python",
-        ".js": "javascript",
-        ".jsx": "jsx",
-        ".ts": "typescript",
-        ".tsx": "tsx",
-        ".html": "html",
-        ".css": "css",
-        ".scss": "scss",
-        ".json": "json",
-        ".yaml": "yaml",
-        ".yml": "yaml",
-        ".xml": "xml",
-        ".md": "markdown",
-        ".sql": "sql",
-        ".sh": "bash",
-        ".bat": "batch",
-        ".java": "java",
-        ".c": "c",
-        ".cpp": "cpp",
-        ".h": "c",
-        ".hpp": "cpp",
-        ".cs": "csharp",
-        ".go": "go",
-        ".rs": "rust",
-        ".php": "php",
-        ".rb": "ruby",
-        ".swift": "swift",
-        ".kt": "kotlin",
-        ".toml": "toml",
-        ".ini": "ini",
-    }
+    return LANGUAGES.get(extension.lower(), "")
 
-    return languages.get(extension.lower(), "")
+
+def fence_for(content):
+    """Return a backtick fence longer than any run of backticks in content."""
+    longest = max((len(m) for m in re.findall(r"`+", content)), default=0)
+    return "`" * max(3, longest + 1)
+
+
+def read_text_file(path):
+    """Return file text, or None if the file is binary/unreadable."""
+    try:
+        data = path.read_bytes()
+    except OSError:
+        return None
+
+    # A null byte is a reliable sign of a binary file
+    if b"\x00" in data:
+        return None
+
+    try:
+        return data.decode("utf-8")
+    except UnicodeDecodeError:
+        # Fall back to a lenient decode for legacy encodings
+        return data.decode("utf-8", errors="replace")
 
 
 def export_project():
     project_root = PROJECT_ROOT.resolve()
+    output_path = OUTPUT_FILE.resolve()
+    script_path = Path(__file__).resolve()
 
     if not project_root.is_dir():
         raise NotADirectoryError(f"Project folder not found: {project_root}")
 
-    output_path = OUTPUT_FILE.resolve()
-
     files_exported = 0
+    skipped = []
 
     with output_path.open("w", encoding="utf-8") as md:
-
         md.write(f"# Project Code: {project_root.name}\n\n")
 
         for root, dirs, files in os.walk(project_root):
-
-            # Exclude ignored directories
-            dirs[:] = sorted(
-                d for d in dirs if d not in IGNORED_DIRS
-            )
+            dirs[:] = sorted(d for d in dirs if d not in IGNORED_DIRS)
 
             for filename in sorted(files):
-
-                file_path = Path(root) / filename
+                file_path = (Path(root) / filename).resolve()
 
                 if filename in IGNORED_FILES:
                     continue
-
-                if file_path.suffix.lower() not in CODE_EXTENSIONS:
+                if file_path in (output_path, script_path):
                     continue
 
-                # Relative path from project root
                 relative_path = file_path.relative_to(project_root)
 
-                try:
-                    content = file_path.read_text(
-                        encoding="utf-8"
-                    )
-                except (UnicodeDecodeError, OSError):
-                    print(f"Skipping unreadable file: {relative_path}")
+                if MAX_FILE_SIZE is not None:
+                    try:
+                        if file_path.stat().st_size > MAX_FILE_SIZE:
+                            skipped.append((relative_path, "too large"))
+                            continue
+                    except OSError:
+                        skipped.append((relative_path, "unreadable"))
+                        continue
+
+                content = read_text_file(file_path)
+                if content is None:
+                    skipped.append((relative_path, "binary/unreadable"))
                     continue
 
+                fence = fence_for(content)
                 language = get_language(file_path.suffix)
 
                 md.write(f"## {relative_path.as_posix()}\n\n")
-                md.write(f"```{language}\n")
+                md.write(f"{fence}{language}\n")
                 md.write(content)
-
-                # Ensure closing fence starts on a new line
                 if content and not content.endswith("\n"):
                     md.write("\n")
-
-                md.write("```\n\n")
+                md.write(f"{fence}\n\n")
 
                 files_exported += 1
-
                 print(f"Exported: {relative_path}")
 
     print("\nExport completed!")
     print(f"Files exported: {files_exported}")
+    if skipped:
+        print(f"Files skipped: {len(skipped)}")
+        for path, reason in skipped:
+            print(f"  - {path} ({reason})")
     print(f"Output: {output_path}")
 
 
 if __name__ == "__main__":
     export_project()
+
 ```
