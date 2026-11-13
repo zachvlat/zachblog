@@ -21,6 +21,13 @@ docker exec -it code-server sh -c 'nano /root/.config/code-server/config.yaml'
 ```bash
 docker start -ai code-server
 ```
+
+```bash
+curl -fsSL https://opencode.ai/v2/install | bash
+
+opencode plugin add @dietrichgebert/ponytail
+opencode plugin add @tarquinen/opencode-dcp@latest
+```
 ## General
 
 ```bash
