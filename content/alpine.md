@@ -21,6 +21,10 @@ docker exec -it code-server sh -c 'nano /root/.config/code-server/config.yaml'
 ```bash
 docker start -ai code-server
 ```
+```bash
+curl -LO edgedl.me.gvt1.com/android/studio/ide-zips/2026.1.4.7/android-studio-quail4-linux.tar.gz
+tar -xzf android-studio-quail4-linux.tar.gz
+```
 
 ```bash
 curl -fsSL https://opencode.ai/v2/install | bash
