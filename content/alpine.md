@@ -24,6 +24,10 @@ docker start -ai code-server
 ```bash
 curl -LO edgedl.me.gvt1.com/android/studio/ide-zips/2026.1.4.7/android-studio-quail4-linux.tar.gz
 tar -xzf android-studio-quail4-linux.tar.gz
+rm -rf android-studio-quail4-linux.tar.gz
+apk add fontconfig font-dejavu freetype libxkbcommon wayland-libs-cursor
+chmod +x /android-studio/bin/studio.sh
+./android-studio/bin/studio.sh
 ```
 
 ```bash
