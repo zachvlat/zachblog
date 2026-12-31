@@ -33,6 +33,10 @@ chmod +x /android-studio/bin/studio.sh
 ```bash
 curl -fsSL https://opencode.ai/v2/install | bash
 
+echo 'export PATH="$HOME/.opencode/bin:$PATH"' >> ~/.bashrc
+source ~/.bashrc
+hash -r
+
 opencode plugin add @dietrichgebert/ponytail
 opencode plugin add @tarquinen/opencode-dcp@latest
 ```
